@@ -51,7 +51,7 @@ const title2 = (articolo.data as any).title2 as string | undefined;
 const site = Astro.site ?? new URL("https://ilblogdilujanta.eu"); // fallback
 const urlArticolo = new URL(`/articoli/${articolo.slug}`, site).toString();
 
-const shareText = articolo.data.title;
+const shareText = title2?.trim() || articolo.data.title;
 
 const encUrl = encodeURIComponent(urlArticolo);
 const encText = encodeURIComponent(shareText);
@@ -64,7 +64,7 @@ const shareMail = `mailto:?subject=${encText}&body=${encodeURIComponent(urlArtic
 ---
 
 <BaseLayout
-  title={articolo.data.title}
+  title={shareText}
   image={articolo.data.cover}
   pageUrl={urlArticolo}
 >
