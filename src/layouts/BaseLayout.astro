@@ -1,5 +1,5 @@
----
 
+---
 const {
   title = "Il Blog di Lujanta",
   image,
@@ -17,13 +17,10 @@ const canonicalUrl = pageUrl
   ? new URL(pageUrl, siteUrl).toString()
   : Astro.url.toString();
 
-
 import TopNav from "../components/TopNav.astro";
 import CookieBanner from "../components/CookieBanner.astro";
 
 const year = new Date().getFullYear();
-
-// ✅ il tuo ID GA4
 const GA_ID = "G-4QEGKF1RX0";
 const CONSENT_KEY = "cookie_consent_v1";
 ---
@@ -35,18 +32,17 @@ const CONSENT_KEY = "cookie_consent_v1";
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
 
-<meta name="description" content={description} />
+    <meta name="description" content={description} />
+    <meta property="og:type" content="article" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonicalUrl} />
+    {ogImage && <meta property="og:image" content={ogImage} />}
 
-<meta property="og:type" content="article" />
-<meta property="og:title" content={title} />
-<meta property="og:description" content={description} />
-<meta property="og:url" content={canonicalUrl} />
-{ogImage && <meta property="og:image" content={ogImage} />}
-
-<meta name="twitter:card" content="summary_large_image" />
-<meta name="twitter:title" content={title} />
-<meta name="twitter:description" content={description} />
-{ogImage && <meta name="twitter:image" content={ogImage} />}
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    {ogImage && <meta name="twitter:image" content={ogImage} />}
 
     <!-- Favicons -->
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
@@ -67,22 +63,20 @@ const CONSENT_KEY = "cookie_consent_v1";
         wrapper_selector: ".gtranslate_wrapper"
       };
     </script>
+
     <script src="https://cdn.gtranslate.net/widgets/latest/lc.js" defer></script>
 
-    <!-- ✅ Google tag SEMPRE presente (così Analytics lo rileva) -->
-   <script async src={"https://www.googletagmanager.com/gtag/js?id=" + GA_ID}></script>
-
-
-    <!-- ✅ Consent Mode: di default NEGATO finché non accetti -->
+    <!-- Google Analytics e Consent Mode -->
     <script is:inline define:vars={{ GA_ID, CONSENT_KEY }}>
       (function () {
         window.dataLayer = window.dataLayer || [];
-        function gtag(){ window.dataLayer.push(arguments); }
+
+        function gtag(){
+          window.dataLayer.push(arguments);
+        }
+
         window.gtag = gtag;
 
-        gtag("js", new Date());
-
-        // default: niente analytics finché non c’è consenso
         gtag("consent", "default", {
           analytics_storage: "denied",
           ad_storage: "denied",
@@ -90,31 +84,48 @@ const CONSENT_KEY = "cookie_consent_v1";
           ad_personalization: "denied"
         });
 
-        // config senza page_view automatico (lo inviamo solo dopo consenso)
-        gtag("config", GA_ID, {
-          anonymize_ip: true,
-          send_page_view: false
-        });
+        let started = false;
 
-        function enableAnalyticsAndSendPageview(){
-          gtag("consent", "update", { analytics_storage: "granted" });
-          gtag("event", "page_view", {
-            page_title: document.title,
-            page_location: location.href,
-            page_path: location.pathname + location.search
+        function applyConsent(value){
+          const accepted = value === "accepted";
+
+          gtag("consent", "update", {
+            analytics_storage: accepted ? "granted" : "denied",
+            ad_storage: "denied",
+            ad_user_data: "denied",
+            ad_personalization: "denied"
           });
+
+          if (!accepted || started) return;
+
+          started = true;
+
+          gtag("js", new Date());
+
+          gtag("config", GA_ID, {
+            send_page_view: true,
+            allow_google_signals: false,
+            allow_ad_personalization_signals: false
+          });
+
+          const script = document.createElement("script");
+          script.async = true;
+          script.src = "https://www.googletagmanager.com/gtag/js?id=" + encodeURIComponent(GA_ID);
+
+          document.head.appendChild(script);
         }
 
-        // se già accettato in passato
-        try{
-          const consent = localStorage.getItem(CONSENT_KEY);
-          if(consent === "accepted") enableAnalyticsAndSendPageview();
-        }catch(e){}
-
-        // quando l’utente accetta dal banner
         window.addEventListener("cookie:consent", (ev) => {
-          if(ev.detail === "accepted") enableAnalyticsAndSendPageview();
+          applyConsent(ev.detail);
         });
+
+        try {
+          const consent = localStorage.getItem(CONSENT_KEY);
+
+          if (consent === "accepted" || consent === "rejected") {
+            applyConsent(consent);
+          }
+        } catch(e){}
       })();
     </script>
 
@@ -145,6 +156,7 @@ const CONSENT_KEY = "cookie_consent_v1";
         text-decoration:none;
         border-bottom:1px solid rgba(44,36,28,0.25);
       }
+
       .footer-links a:hover{
         border-bottom-color: rgba(44,36,28,0.6);
       }
@@ -159,6 +171,7 @@ const CONSENT_KEY = "cookie_consent_v1";
         border-bottom:1px solid rgba(44,36,28,0.25);
         padding: 0;
       }
+
       .cookie-manage:hover{
         border-bottom-color: rgba(44,36,28,0.6);
       }
@@ -172,9 +185,10 @@ const CONSENT_KEY = "cookie_consent_v1";
 
   <body>
     <TopNav />
+
     <slot />
 
-    <!-- ✅ Banner Cookie -->
+    <!-- Banner Cookie -->
     <CookieBanner />
 
     <footer class="site-footer" aria-label="Note di copyright">
@@ -195,18 +209,33 @@ const CONSENT_KEY = "cookie_consent_v1";
         <span>·</span>
         <a href="/cookie">Cookie Policy</a>
         <span>·</span>
+
         <button type="button" class="cookie-manage" data-cookie-manage>
           Gestisci cookie
         </button>
       </nav>
     </footer>
 
-    <!-- ✅ Gestisci cookie -->
+    <!-- Gestisci cookie -->
     <script is:inline define:vars={{ CONSENT_KEY }}>
       document.addEventListener("click", (e) => {
         const btn = e.target.closest("[data-cookie-manage]");
+
         if (!btn) return;
-        try{ localStorage.removeItem(CONSENT_KEY); }catch(err){}
+
+        if (typeof window.gtag === "function") {
+          window.gtag("consent", "update", {
+            analytics_storage: "denied",
+            ad_storage: "denied",
+            ad_user_data: "denied",
+            ad_personalization: "denied"
+          });
+        }
+
+        try {
+          localStorage.removeItem(CONSENT_KEY);
+        } catch(err){}
+
         window.location.reload();
       });
     </script>
