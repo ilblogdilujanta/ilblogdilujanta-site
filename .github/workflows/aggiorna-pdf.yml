@@ -1,0 +1,76 @@
+name: Aggiornamento automatico PDF
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'src/content/articoli/**'
+      - 'public/**'
+      - '!public/pdf/**'
+      - 'scripts/**'
+      - '.github/workflows/aggiorna-pdf.yml'
+      - 'package.json'
+      - 'package-lock.json'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: aggiornamento-pdf
+  cancel-in-progress: false
+
+jobs:
+  aggiorna:
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Scarica il sito
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Configura Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Configura Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Installa dipendenze
+        run: |
+          npm ci
+          python -m pip install -r scripts/requirements-pdf.txt
+          sudo apt-get update
+          sudo apt-get install -y ghostscript
+          npx playwright install --with-deps chromium
+
+      - name: Ripristina il font Baskerville
+        env:
+          PDF_FONT_1: ${{ secrets.PDF_FONT_1 }}
+          PDF_FONT_2: ${{ secrets.PDF_FONT_2 }}
+        run: |
+          mkdir -p fonts
+          printf '%s%s' "$PDF_FONT_1" "$PDF_FONT_2" | base64 --decode > fonts/BASKVILL.TTF
+          test -s fonts/BASKVILL.TTF
+
+      - name: Genera e aggiorna i PDF
+        run: node scripts/aggiorna-pdf-sito.mjs
+
+      - name: Pubblica i PDF aggiornati
+        run: |
+          git config user.name "Il Blog di Lujanta - PDF"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -- public/pdf/ pdf-generati/manifest.json pdf-generati/stato-generazione.json pdf-generati/stato-immagini.json
+
+          if git diff --cached --quiet; then
+            echo "Nessun PDF da aggiornare."
+            exit 0
+          fi
+
+          git commit -m "Aggiornamento automatico archivio PDF"
+          git push origin HEAD:main

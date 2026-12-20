@@ -34,3 +34,5 @@ src/pages/*-backup-*.astro
 
 # Font Baskerville: non caricare nel repository pubblico
 /public/fonts/BASKVILL.TTF
+
+/fonts/*.TTF

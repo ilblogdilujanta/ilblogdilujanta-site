@@ -49,42 +49,9 @@ for (const articolo of articoli) {
   const fileMd = path.join(CONTENT, articolo.id);
   const contenuto = await fs.readFile(fileMd, 'utf8');
 
-  const generatore = await fs.readFile(
-    path.join(ROOT, 'scripts/genera-pdf-da-md.mjs')
-  );
-
-  const cartellaImmagini = path.join(ROOT, 'public/immagini');
-  const immagini = [];
-
-  async function visitaImmagini(dir) {
-    try {
-      const voci = await fs.readdir(dir, { withFileTypes: true });
-
-      for (const voce of voci) {
-        const percorso = path.join(dir, voce.name);
-
-        if (voce.isDirectory()) {
-          await visitaImmagini(percorso);
-        } else if (/\.(jpg|jpeg|png|webp|gif|svg)$/i.test(voce.name)) {
-          const info = await fs.stat(percorso);
-          immagini.push(
-            `${path.relative(ROOT, percorso)}:${info.size}:${info.mtimeMs}`
-          );
-        }
-      }
-    } catch (errore) {
-      if (errore.code !== 'ENOENT') throw errore;
-    }
-  }
-
-  await visitaImmagini(cartellaImmagini);
-  immagini.sort();
-
   const hash = createHash('sha256')
     .update(contenuto)
-    .update(generatore)
     .update(articolo.url)
-    .update(immagini.join('\n'))
     .digest('hex');
 
   const nomeBase = path.basename(fileMd, '.md')
@@ -98,48 +65,30 @@ for (const articolo of articoli) {
   const conFoto = `${nomeBase}-con-foto-da-md-ottimizzato.pdf`;
   const senzaFoto = `${nomeBase}-senza-foto-da-md-ottimizzato.pdf`;
 
-  const presenti = await Promise.all(
-    [conFoto, senzaFoto].map(async nome => {
-      try {
-        return (await fs.stat(path.join(OUTPUT, nome))).size > 0;
-      } catch {
-        return false;
-      }
-    })
-  );
-
   const pdfConFotoDefinitivo = path.join(
     OUTPUT,
     conFoto.replace(/\.pdf$/i, '-centrato.pdf')
   );
 
-  const centratoEsiste = await fs.access(pdfConFotoDefinitivo)
-    .then(() => true)
-    .catch(() => false);
+  const collegamenti = manifest[articolo.slug];
 
-  if (stato[articolo.slug] === hash && presenti.every(Boolean) && centratoEsiste) {
-    const cartellaPubblica = path.join(ROOT, 'public/pdf');
-    await fs.mkdir(cartellaPubblica, { recursive: true });
+  const presenti = collegamenti
+    ? await Promise.all(
+        [collegamenti.conFoto, collegamenti.senzaFoto]
+          .map(async link => {
+            if (!link) return false;
+            try {
+              return (await fs.stat(
+                path.join(ROOT, 'public', link.replace(/^\//, ''))
+              )).size > 0;
+            } catch {
+              return false;
+            }
+          })
+      )
+    : [false, false];
 
-    const destinazioneConFoto = `${nomeBase}-con-foto.pdf`;
-    const destinazioneSenzaFoto = `${nomeBase}-senza-foto.pdf`;
-
-    await fs.copyFile(
-      pdfConFotoDefinitivo,
-      path.join(cartellaPubblica, destinazioneConFoto)
-    );
-
-    await fs.copyFile(
-      path.join(OUTPUT, senzaFoto),
-      path.join(cartellaPubblica, destinazioneSenzaFoto)
-    );
-
-    manifest[articolo.slug] = {
-      conFoto: `/pdf/${destinazioneConFoto}`,
-      senzaFoto: `/pdf/${destinazioneSenzaFoto}`
-    };
-
-    await fs.writeFile(MANIFEST, JSON.stringify(manifest, null, 2));
+  if (stato[articolo.slug] === hash && presenti.every(Boolean)) {
     console.log('PDF già pronti:', articolo.slug);
     continue;
   }
