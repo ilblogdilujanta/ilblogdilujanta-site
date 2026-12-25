@@ -79,8 +79,7 @@ export default async () => {
 
     // Ordina nuovamente dopo avere unito i duplicati
     const articoli = Array.from(mappaArticoli.values())
-      .sort((a, b) => b.views - a.views)
-      .slice(0, 9);
+      .sort((a, b) => b.views - a.views);
 
     return new Response(JSON.stringify(articoli), {
       status: 200,

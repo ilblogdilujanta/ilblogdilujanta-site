@@ -590,7 +590,45 @@ const CONSENT_KEY = "cookie_consent_v1";
         );
       }
 
-      const articles = await response.json();
+      const analyticsArticles = await response.json();
+
+      const normalizePath = (path) => {
+        const clean = String(path || "").split("?")[0].replace(/\/+$/, "");
+        try {
+          return decodeURIComponent(clean);
+        } catch {
+          return clean;
+        }
+      };
+
+      const validPaths = new Map(
+        Object.keys(articleTitles).map(path => [
+          normalizePath(path), path
+        ])
+      );
+
+      const validArticles = new Map();
+
+      if (Array.isArray(analyticsArticles)) {
+        for (const article of analyticsArticles) {
+          const path = validPaths.get(normalizePath(article.path));
+          if (!path) continue;
+
+          if (validArticles.has(path)) {
+            validArticles.get(path).views += Number(article.views) || 0;
+          } else {
+            validArticles.set(path, {
+              ...article,
+              path,
+              views: Number(article.views) || 0
+            });
+          }
+        }
+      }
+
+      const articles = Array.from(validArticles.values())
+        .sort((a, b) => b.views - a.views)
+        .slice(0, 9);
 
       if (!Array.isArray(articles) || articles.length === 0) {
         container.textContent = "";
